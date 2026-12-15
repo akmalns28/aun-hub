@@ -15,5 +15,11 @@
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "@popperjs/core": "^2.11.8",
+        "@tabler/core": "^1.8.3",
+        "@tabler/icons-webfont": "^3.59.0",
+        "bootstrap": "^5.3.9"
     }
 }
