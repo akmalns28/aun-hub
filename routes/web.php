@@ -7,5 +7,9 @@ Route::get('/', function () {
 });
 
 if (app()->environment('local')) {
-    Route::view('/ui-preview', 'preview')->name('ui.preview');
+    Route::get('/ui-preview', function () {
+        abort_unless(app()->environment('local'), 404);
+
+        return view('preview');
+    })->name('ui.preview');
 }
