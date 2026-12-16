@@ -15,7 +15,15 @@ class UiPreviewTest extends TestCase
 
         $response = $this->get('/ui-preview');
 
-        $response->assertOk()->assertViewIs('preview');
+        $response->assertOk()->assertViewIs('preview')
+            ->assertSee('data-toast="success"', false)
+            ->assertSee('data-alert="success"', false)
+            ->assertSee('data-confirm="delete"', false)
+            ->assertSee('data-ui-table', false)
+            ->assertSee('data-validate data-preview-submit', false)
+            ->assertSee('name="department" required', false)
+            ->assertSee('name="divisions[]" multiple required', false)
+            ->assertSee('data-preview-submit-button disabled', false);
     }
 
     #[WithEnvironmentVariable('APP_ENV', 'production')]
@@ -36,5 +44,24 @@ class UiPreviewTest extends TestCase
         $response = $this->get('/ui-preview');
 
         $response->assertNotFound();
+    }
+
+    #[WithEnvironmentVariable('APP_ENV', 'local')]
+    public function test_compiled_local_preview_routes_return_not_found_in_production(): void
+    {
+        $router = $this->app['router'];
+        $routes = $router->getRoutes();
+
+        foreach ($routes as $route) {
+            $route->prepareForSerialization();
+        }
+
+        $router->setCompiledRoutes($routes->compile());
+        $this->app->instance('env', 'production');
+
+        foreach (['ui.preview', 'ui.preview.public', 'ui.preview.portal', 'ui.preview.admin'] as $name) {
+            $this->assertTrue(Route::has($name));
+            $this->get(route($name))->assertNotFound();
+        }
     }
 }

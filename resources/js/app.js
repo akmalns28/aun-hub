@@ -1,4 +1,4 @@
-import "@tabler/core";
+import '@tabler/core';
 
 const preview = document.querySelector('[data-ui-preview]');
 const tables = document.querySelectorAll('[data-ui-table]');
