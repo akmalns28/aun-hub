@@ -1,12 +1,25 @@
 # AUN Hub
 
-AUN Hub is the foundation for a public application catalog, an employee portal, and an administration area. The Sprint 1 previews use fictional data. The home page and health endpoint are available in every environment. Keycloak sign-in and authorization are planned for Sprint 2.
+A Laravel application for a public application catalog, employee portal, and administration area.
 
-The stack is Laravel 13, PHP 8.4, MySQL 8, Blade, JavaScript, Bootstrap 5 through Tabler, and Vite. UI modules use Toastify, SweetAlert2, DataTables, and Tom Select. PHPUnit runs the regression suite and Laravel Pint checks PHP formatting. Use Node.js 24 with npm and Composer 2.
+## Local setup
 
-## Development
+Use PHP 8.4 with `pdo_mysql` and `pdo_sqlite`, Composer 2, Node.js 24, and MySQL 8.
 
-Follow the [local setup guide](docs/development/setup.md) to configure a dedicated MySQL development database, build assets, and run the app. With Laravel running in the `local` environment, open `/ui-preview`, `/ui-preview/public`, `/ui-preview/portal`, or `/ui-preview/admin` on the local app origin.
+On a fresh checkout, copy `.env.example` to `.env`. Set `APP_ENV=local` and point the `DB_*` settings at a dedicated development database with its own MySQL user. Then run:
+
+```sh
+composer install
+php artisan key:generate
+php artisan migrate
+npm ci
+npm run build
+php artisan serve
+```
+
+For live asset updates, run `npm run dev` in another terminal. Open `/ui-preview` for the fictional component gallery and links to the three portal previews. Run `php artisan queue:work` when testing queued jobs.
+
+## Checks
 
 ```sh
 php artisan test
@@ -14,12 +27,11 @@ vendor/bin/pint --test
 npm run build
 ```
 
-The PHPUnit suite provisions its own SQLite database in memory. CI installs from the lockfiles and runs these checks on pull requests to `development` and `main`, and on pushes to `development`.
+Tests use SQLite in memory and fake outbound HTTP. Use a dedicated disposable database for any MySQL-specific integration tests.
 
-## Project guides
+Open checkpoint pull requests against `development` and use GitHub's **Create a merge commit** after CI passes. Keep checkpoint branches and reserve `main` for releases.
 
-- [Project structure](docs/architecture/project-structure.md) and [design system](docs/design-system/ui-components.md)
-- [Testing and browser checks](docs/development/testing.md)
-- [Git workflow](docs/development/git-workflow.md)
-- [Security baseline](docs/security/security-baseline.md)
-- [Sprint 1 summary and Sprint 2 prerequisites](docs/sprints/sprint-1-summary.md)
+## Configuration
+
+- [Keycloak client and discovery setup](docs/identity/keycloak-setup.md)
+- [Production security settings](docs/security/security-baseline.md)
