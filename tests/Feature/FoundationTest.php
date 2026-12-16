@@ -6,7 +6,6 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\StrayRequestException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -38,7 +37,7 @@ class FoundationTest extends TestCase
         $user = User::factory()->create();
 
         $this->assertModelExists($user);
-        $this->assertFalse(Hash::check('password', $user->password));
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'password' => null]);
         $tables = Schema::getTableListing(schemaQualified: false);
         foreach (['users', 'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'] as $table) {
             $this->assertContains($table, $tables);
