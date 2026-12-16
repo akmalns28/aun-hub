@@ -76,6 +76,7 @@ class KeycloakAuthenticationTest extends TestCase
         $this->get('/')->assertOk()
             ->assertSee('Masuk dengan SSO')
             ->assertSee(route('login'))
+            ->assertSee('class="navbar-brand gap-2" href="'.route('home').'"', false)
             ->assertDontSee('type="password"', escape: false);
 
         $this->get('/portal')->assertRedirectToRoute('login');

@@ -3,6 +3,8 @@
 return [
 
     'name' => env('APP_NAME', 'AUN Hub'),
+    'version' => env('APP_VERSION', '0.2.0'),
+    'support_email' => env('APP_SUPPORT_EMAIL'),
 
     'env' => env('APP_ENV', 'production'),
 

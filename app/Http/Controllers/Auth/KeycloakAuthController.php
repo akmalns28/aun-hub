@@ -15,7 +15,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
 use InvalidArgumentException;
 
 class KeycloakAuthController extends Controller
@@ -97,13 +96,6 @@ class KeycloakAuthController extends Controller
 
             return $this->failedLogin($request);
         }
-    }
-
-    public function portal(Request $request): View
-    {
-        $user = $request->user('web');
-
-        return view('portal', ['identity' => ['name' => $user->name, 'email' => $user->email, 'can_logout' => true]]);
     }
 
     private function intendedPath(mixed $intended): string

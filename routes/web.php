@@ -13,8 +13,10 @@ Route::get('/login', [KeycloakAuthController::class, 'login'])
 Route::get('/auth/keycloak/callback', [KeycloakAuthController::class, 'callback'])
     ->middleware('throttle:20,1,keycloak-callback')->name('keycloak.callback');
 
-Route::get('/portal', [KeycloakAuthController::class, 'portal'])
-    ->middleware(EnsureKeycloakSession::class)->name('portal');
+Route::middleware(EnsureKeycloakSession::class)->group(function () {
+    Route::view('/portal', 'portal')->name('portal');
+    Route::view('/settings', 'settings')->name('settings');
+});
 
 Route::post('/logout', [KeycloakLogoutController::class, 'logout'])->name('logout');
 
