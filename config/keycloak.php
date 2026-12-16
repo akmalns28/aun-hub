@@ -15,6 +15,7 @@ return [
     'scopes' => preg_split('/\s+/', trim((string) env('KEYCLOAK_SCOPES', 'openid profile email')), -1, PREG_SPLIT_NO_EMPTY),
     'connect_timeout' => filter_var(env('KEYCLOAK_CONNECT_TIMEOUT', 5), FILTER_VALIDATE_INT),
     'timeout' => filter_var(env('KEYCLOAK_TIMEOUT', 10), FILTER_VALIDATE_INT),
+    'refresh_threshold' => max(0, (int) env('KEYCLOAK_REFRESH_THRESHOLD', 60)),
     'verify_ssl' => env('KEYCLOAK_VERIFY_SSL', true),
     'discovery_url' => $issuer !== null ? $issuer.'/.well-known/openid-configuration' : null,
 ];

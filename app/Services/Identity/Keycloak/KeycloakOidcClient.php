@@ -40,11 +40,14 @@ class KeycloakOidcClient
             throw new KeycloakAuthenticationException;
         }
 
+        $scopes = array_diff(config('keycloak.scopes'), ['offline_access']);
+
         return $endpoint.'?'.Arr::query([
             'response_type' => 'code',
             'client_id' => config('keycloak.client_id'),
             'redirect_uri' => config('keycloak.redirect_uri'),
-            'scope' => implode(' ', array_unique(['openid', 'profile', 'email', ...config('keycloak.scopes')])),
+            'scope' => implode(' ', array_unique(['openid', 'profile', 'email', ...$scopes])),
+            'max_age' => KeycloakSessions::MAX_AGE_SECONDS,
             'state' => $transaction['state'],
             'nonce' => $transaction['nonce'],
             'code_challenge' => $transaction['challenge'],
@@ -54,39 +57,109 @@ class KeycloakOidcClient
 
     /**
      * @param  array{nonce: string, verifier: string}  $transaction
-     * @return array{id_token: string, claims: array<string, mixed>}
+     * @return array{id_token: string, refresh_token: string, refresh_expires_at: ?int, access_expires_at: int, refresh_at: int, claims: array<string, mixed>}
      */
     public function exchange(#[SensitiveParameter] string $code, #[SensitiveParameter] array $transaction): array
     {
         $discovery = $this->discovery->discover();
+        $tokens = $this->requestTokens($discovery['token_endpoint'], [
+            'grant_type' => 'authorization_code',
+            'code' => $code,
+            'redirect_uri' => config('keycloak.redirect_uri'),
+            'code_verifier' => $transaction['verifier'],
+        ]);
+
+        if ($tokens['id_token'] === null || $tokens['refresh_token'] === null) {
+            throw new KeycloakAuthenticationException;
+        }
+
+        $claims = $this->validateIdToken($tokens['id_token'], $discovery['issuer'], $discovery['jwks_uri']);
+        if (! is_string($claims['nonce'] ?? null) || ! hash_equals($transaction['nonce'], $claims['nonce'])
+            || ! is_int($claims['auth_time'] ?? null) || $claims['auth_time'] < 1 || $claims['auth_time'] > $claims['iat']
+            || now()->timestamp >= $claims['auth_time'] + KeycloakSessions::MAX_AGE_SECONDS) {
+            throw new KeycloakAuthenticationException;
+        }
+
+        return [...$tokens, 'claims' => $claims];
+    }
+
+    /**
+     * @param  array{refresh_token: string, issuer: string, subject: string, nonce: string, auth_time: int, id_token_issued_at: int, id_token_expires_at: int}  $identity
+     * @return array{id_token: ?string, refresh_token: ?string, refresh_expires_at: ?int, access_expires_at: int, refresh_at: int, id_token_issued_at: int, id_token_expires_at: int}
+     */
+    public function refresh(#[SensitiveParameter] array $identity): array
+    {
+        $discovery = $this->discovery->discover();
+        if ($discovery['issuer'] !== $identity['issuer']) {
+            throw new KeycloakAuthenticationException;
+        }
+
+        $tokens = $this->requestTokens($discovery['token_endpoint'], [
+            'grant_type' => 'refresh_token',
+            'refresh_token' => $identity['refresh_token'],
+        ]);
+
+        $issuedAt = $identity['id_token_issued_at'];
+        $expiresAt = $identity['id_token_expires_at'];
+        if ($tokens['id_token'] !== null) {
+            $claims = $this->validateIdToken($tokens['id_token'], $discovery['issuer'], $discovery['jwks_uri']);
+            if ($claims['sub'] !== $identity['subject'] || $claims['iat'] < $issuedAt
+                || (array_key_exists('nonce', $claims) && (! is_string($claims['nonce']) || ! hash_equals($identity['nonce'], $claims['nonce'])))
+                || (array_key_exists('auth_time', $claims) && $claims['auth_time'] !== $identity['auth_time'])) {
+                throw new KeycloakAuthenticationException;
+            }
+
+            $issuedAt = $claims['iat'];
+            $expiresAt = $claims['exp'];
+        }
+
+        return [...$tokens, 'id_token_issued_at' => $issuedAt, 'id_token_expires_at' => $expiresAt];
+    }
+
+    /**
+     * @param  array<string, string>  $form
+     * @return array{id_token: ?string, refresh_token: ?string, refresh_expires_at: ?int, access_expires_at: int, refresh_at: int}
+     */
+    private function requestTokens(string $endpoint, #[SensitiveParameter] array $form): array
+    {
+        $requestedAt = now()->timestamp;
 
         try {
             $response = $this->request()
                 ->asForm()
                 ->withBasicAuth(urlencode(config('keycloak.client_id')), urlencode(config('keycloak.client_secret')))
-                ->post($discovery['token_endpoint'], [
-                    'grant_type' => 'authorization_code',
-                    'code' => $code,
-                    'redirect_uri' => config('keycloak.redirect_uri'),
-                    'code_verifier' => $transaction['verifier'],
-                ]);
+                ->post($endpoint, $form);
         } catch (ConnectionException) {
             throw new KeycloakAuthenticationException;
         }
 
         $tokens = $this->json($response);
-        $idToken = $tokens['id_token'] ?? null;
+        $accessLifetime = $tokens['expires_in'] ?? null;
+        $refreshLifetime = $tokens['refresh_expires_in'] ?? 0;
 
-        if (array_key_exists('error', $tokens) || ! is_string($idToken) || ! is_string($tokens['access_token'] ?? null)
-            || $tokens['access_token'] === '' || ! is_string($tokens['token_type'] ?? null)
-            || strcasecmp($tokens['token_type'], 'Bearer') !== 0) {
+        if (array_key_exists('error', $tokens) || ! $this->validToken($tokens['access_token'] ?? null)
+            || ! is_string($tokens['token_type'] ?? null) || strcasecmp($tokens['token_type'], 'Bearer') !== 0
+            || ! is_int($accessLifetime) || $accessLifetime < 1 || $accessLifetime > 2_147_483_647
+            || ! is_int($refreshLifetime) || $refreshLifetime < 0 || $refreshLifetime > 2_147_483_647
+            || (array_key_exists('id_token', $tokens) && ! $this->validToken($tokens['id_token']))
+            || (array_key_exists('refresh_token', $tokens) && ! $this->validToken($tokens['refresh_token']))) {
             throw new KeycloakAuthenticationException;
         }
 
+        $expiresAt = $requestedAt + $accessLifetime;
+
         return [
-            'id_token' => $idToken,
-            'claims' => $this->validateIdToken($idToken, $transaction['nonce'], $discovery['issuer'], $discovery['jwks_uri']),
+            'id_token' => $tokens['id_token'] ?? null,
+            'refresh_token' => $tokens['refresh_token'] ?? null,
+            'refresh_expires_at' => $refreshLifetime > 0 ? $requestedAt + $refreshLifetime : null,
+            'access_expires_at' => $expiresAt,
+            'refresh_at' => $expiresAt - min((int) config('keycloak.refresh_threshold', 60), intdiv($accessLifetime, 2)),
         ];
+    }
+
+    private function validToken(#[SensitiveParameter] mixed $token): bool
+    {
+        return is_string($token) && preg_match('/\A[\x21-\x7e]{1,32768}\z/', $token) === 1;
     }
 
     /**
@@ -94,7 +167,6 @@ class KeycloakOidcClient
      */
     private function validateIdToken(
         #[SensitiveParameter] string $idToken,
-        #[SensitiveParameter] string $nonce,
         string $issuer,
         string $jwksUri,
     ): array {
@@ -117,12 +189,12 @@ class KeycloakOidcClient
             throw new KeycloakAuthenticationException;
         }
 
-        $this->validateClaims($claims, $issuer, $nonce);
+        $this->validateClaims($claims, $issuer);
 
         return (array) $claims;
     }
 
-    private function validateClaims(#[SensitiveParameter] stdClass $claims, string $issuer, #[SensitiveParameter] string $nonce): void
+    private function validateClaims(#[SensitiveParameter] stdClass $claims, string $issuer): void
     {
         $clientId = config('keycloak.client_id');
         $audience = $claims->aud ?? null;
@@ -136,7 +208,6 @@ class KeycloakOidcClient
             || ! is_int($claims->exp ?? null) || $claims->exp <= $now
             || ! is_int($claims->iat ?? null) || $claims->iat <= 0 || $claims->iat > $now || $claims->iat >= $claims->exp
             || (property_exists($claims, 'nbf') && (! is_int($claims->nbf) || $claims->nbf > $now))
-            || ! is_string($claims->nonce ?? null) || ! hash_equals($nonce, $claims->nonce)
             || ! is_string($claims->sub ?? null) || trim($claims->sub) === '' || ! preg_match('/\A[\x20-\x7e]{1,255}\z/', $claims->sub)) {
             throw new KeycloakAuthenticationException;
         }

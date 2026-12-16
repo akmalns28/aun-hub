@@ -37,7 +37,8 @@ class UserIdentityMigrationTest extends TestCase
         $this->assertSame('Legacy user', $user->name);
         $this->assertSame('legacy@example.test', $user->email);
         $this->assertSame($legacyPassword, $user->getRawOriginal('password'));
-        $this->assertSame('legacy-fixture-token', $user->getRememberToken());
+        $this->assertSame('legacy-fixture-token', $user->getRawOriginal('remember_token'));
+        $this->assertNull($user->getRememberToken());
         $this->assertNull($user->keycloak_issuer);
         $this->assertNull($user->keycloak_sub);
         $this->assertTrue($user->is_active);
