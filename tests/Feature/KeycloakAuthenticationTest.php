@@ -16,6 +16,7 @@ use Illuminate\Testing\TestResponse;
 use OpenSSLAsymmetricKey;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class KeycloakAuthenticationTest extends TestCase
@@ -130,6 +131,7 @@ class KeycloakAuthenticationTest extends TestCase
 
     public function test_successful_callback_rotates_the_session_and_signs_in_the_synchronized_user(): void
     {
+        $role = Role::create(['name' => 'fixture-upstream-role']);
         $legacy = User::factory()->create([
             'keycloak_issuer' => null,
             'keycloak_sub' => null,
@@ -137,7 +139,10 @@ class KeycloakAuthenticationTest extends TestCase
         ]);
         $this->fakeProvider();
         $attempt = $this->beginLogin();
-        $idToken = $this->signedToken($attempt['nonce']);
+        $idToken = $this->signedToken($attempt['nonce'], [
+            'realm_access' => ['roles' => [$role->name]],
+            'resource_access' => [self::CLIENT_ID => ['roles' => [$role->name]]],
+        ]);
         $this->fakeToken($idToken);
 
         $response = $this->sendCallback($attempt)
@@ -156,6 +161,8 @@ class KeycloakAuthenticationTest extends TestCase
         $this->assertNotNull($user->email_verified_at);
         $this->assertSame('Team <Example>', $user->name);
         $this->assertDatabaseCount('users', 2);
+        $this->assertDatabaseCount('model_has_roles', 0);
+        $this->assertDatabaseCount('model_has_permissions', 0);
 
         $record = DB::table('keycloak_sessions')->where('session_key', hash('sha256', $newSession))->first();
         $this->assertSame($user->getKey(), $record->user_id);

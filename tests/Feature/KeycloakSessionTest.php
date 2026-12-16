@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureKeycloakSession;
 use App\Models\User;
 use App\Services\Identity\Keycloak\KeycloakSessions;
 use Firebase\JWT\JWT;
@@ -14,10 +15,13 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use OpenSSLAsymmetricKey;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
 use RuntimeException;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class KeycloakSessionTest extends TestCase
@@ -115,6 +119,56 @@ class KeycloakSessionTest extends TestCase
         $this->record($sessionId)->delete();
 
         $this->getJson('/settings')->assertUnauthorized();
+        $this->assertTerminated();
+        Http::assertNothingSent();
+    }
+
+    #[DataProvider('permissionMiddleware')]
+    public function test_permission_middleware_requires_a_valid_session_and_the_requested_grant(string $middleware, bool $grantRole): void
+    {
+        Route::middleware(['web', EnsureKeycloakSession::class, $middleware])
+            ->get('/permission-test', fn () => response()->noContent());
+
+        $this->getJson('/permission-test')->assertUnauthorized();
+        [$user] = $this->signIn();
+        $this->getJson('/permission-test')->assertForbidden()
+            ->assertDontSee('fixture-reviewer')->assertDontSee('fixture.reports.view');
+
+        if ($grantRole) {
+            $user->assignRole(Role::create(['name' => 'fixture-reviewer']));
+        } else {
+            $user->givePermissionTo(Permission::create(['name' => 'fixture.reports.view']));
+        }
+
+        Auth::forgetGuards();
+        $this->getJson('/permission-test')->assertNoContent();
+        Http::assertNothingSent();
+    }
+
+    public static function permissionMiddleware(): array
+    {
+        return [
+            'role' => ['role:fixture-reviewer,web', true],
+            'permission' => ['permission:fixture.reports.view', false],
+            'role or permission via role' => ['role_or_permission:fixture-reviewer|fixture.reports.view', true],
+            'role or permission via permission' => ['role_or_permission:fixture-reviewer|fixture.reports.view', false],
+        ];
+    }
+
+    public function test_a_locally_disabled_user_loses_access_even_with_the_required_role_and_permission(): void
+    {
+        Route::middleware(['web', EnsureKeycloakSession::class, 'role:fixture-reviewer', 'permission:fixture.reports.view'])
+            ->get('/permission-test', fn () => response()->noContent());
+        [$user] = $this->signIn();
+        $role = Role::create(['name' => 'fixture-reviewer']);
+        $role->givePermissionTo(Permission::create(['name' => 'fixture.reports.view']));
+        $user->assignRole($role);
+
+        $this->getJson('/permission-test')->assertNoContent();
+        $user->forceFill(['is_active' => false])->save();
+        Auth::forgetGuards();
+
+        $this->getJson('/permission-test')->assertUnauthorized();
         $this->assertTerminated();
         Http::assertNothingSent();
     }
