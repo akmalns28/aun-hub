@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ApplicationStatus;
+use App\Enums\ApplicationVisibility;
 use App\Models\User;
+use App\Services\ApplicationAccess;
+use App\Services\Identity\RolePermissions;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -154,5 +159,28 @@ class PermissionTest extends TestCase
         $this->assertFalse($user->isFillable('roles'));
         $this->assertFalse($user->isFillable('permissions'));
         $this->assertFalse($user->isFillable('guard_name'));
+    }
+
+    public function test_spatie_super_admin_permissions_do_not_bypass_private_application_scope(): void
+    {
+        $this->seed(RolePermissionSeeder::class);
+        $user = User::factory()->create();
+        $user->assignRole(RolePermissions::SUPER_ADMIN);
+        $access = new ApplicationAccess;
+        $status = ApplicationStatus::Published;
+        $visibility = ApplicationVisibility::Private;
+        $scope = ['ownerDepartmentId' => 10, 'allowedDivisionIds' => [42], 'memberDivisionIds' => [65]];
+
+        $this->assertTrue($user->can(['portal.access', 'application.view', 'application.launch']));
+        $this->assertFalse($access->canView($visibility, $status, $user, true, $user->is_active, $scope));
+        $this->assertFalse($access->canLaunch($visibility, $status, $user, true, $user->is_active, $scope));
+
+        $scope['memberDivisionIds'][] = 42;
+        $this->assertTrue($access->canLaunch($visibility, $status, $user, true, $user->is_active, $scope));
+
+        Role::findByName(RolePermissions::SUPER_ADMIN, RolePermissions::GUARD)->revokePermissionTo('application.launch');
+        $user = $user->fresh();
+        $this->assertTrue($access->canView($visibility, $status, $user, true, $user->is_active, $scope));
+        $this->assertFalse($access->canLaunch($visibility, $status, $user, true, $user->is_active, $scope));
     }
 }
