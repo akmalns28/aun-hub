@@ -13,6 +13,8 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         User::factory()->create([
+            'keycloak_issuer' => null,
+            'keycloak_sub' => null,
             'name' => 'Test User',
             'email' => 'test@example.com',
         ]);
