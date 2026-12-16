@@ -160,3 +160,58 @@ body {
 .dt-container table.dataTable td {
     overflow-wrap: anywhere;
 }
+
+.aun-theme-toggle .form-select {
+    width: auto;
+}
+
+.aun-portal-navbar {
+    gap: 0.5rem;
+}
+
+.navbar-collapse.collapse {
+    visibility: visible;
+}
+
+.aun-profile-menu {
+    max-inline-size: calc(100vw - 2rem);
+    overflow-wrap: anywhere;
+}
+
+.aun-admin-content,
+.aun-application-card {
+    min-inline-size: 0;
+}
+
+.aun-application-card {
+    overflow-wrap: anywhere;
+}
+
+.aun-admin-nav .nav-link {
+    gap: 0.625rem;
+    min-block-size: 2.75rem;
+}
+
+.aun-nav-summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.aun-nav-summary::-webkit-details-marker {
+    display: none;
+}
+
+.aun-admin-nav details[open] > .aun-nav-summary > .ti-chevron-down {
+    transform: rotate(180deg);
+}
+
+@media (max-width: 991.98px) {
+    .aun-portal-navbar .navbar-collapse,
+    .navbar-vertical #admin-nav {
+        flex-basis: 100%;
+    }
+
+    .aun-portal-navbar .nav-link {
+        min-height: 2.75rem;
+    }
+}

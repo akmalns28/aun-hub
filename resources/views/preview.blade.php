@@ -1,16 +1,4 @@
-<!doctype html>
-<html lang="id" data-bs-theme="light">
-
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <title>AUN Hub - UI Preview</title>
-
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-
-<body data-ui-preview>
+<x-layouts.base title="UI Preview" data-ui-preview>
     <div class="page">
         <header class="navbar">
             <div class="container-xl justify-content-between gap-2">
@@ -18,20 +6,18 @@
                     <i class="ti ti-apps me-2" aria-hidden="true"></i>
                     AUN Hub
                 </a>
-                <button type="button" class="btn btn-outline-secondary" data-preview-theme aria-pressed="false">
-                    <i class="ti ti-moon me-1" aria-hidden="true"></i>
-                    Mode gelap
-                </button>
+                <x-ui.theme-toggle />
             </div>
         </header>
 
         <main class="page-wrapper">
-            <div class="page-header">
-                <div class="container-xl">
-                    <div class="page-pretitle">Design System</div>
-                    <h1 class="page-title">Component Preview</h1>
-                </div>
-            </div>
+            <x-ui.page-header title="Component Preview" pretitle="Design System">
+                <nav class="mt-2 d-flex flex-wrap gap-3" aria-label="Pratinjau layout">
+                    <a href="{{ route('ui.preview.public') }}">Public</a>
+                    <a href="{{ route('ui.preview.portal') }}">Employee</a>
+                    <a href="{{ route('ui.preview.admin') }}">Administration</a>
+                </nav>
+            </x-ui.page-header>
 
             <div class="page-body">
                 <div class="container-xl">
@@ -128,7 +114,7 @@
                         </section>
 
                         <div class="col-12">
-                            <form class="row row-cards" data-preview-validation>
+                            <form class="row row-cards" data-preview-validation data-validate data-preview-submit>
                                 <section class="col-lg-6">
                                     <div class="card h-100">
                                         <div class="card-header">
@@ -212,7 +198,7 @@
                                 </section>
 
                                 <div class="col-12 d-flex flex-wrap gap-2">
-                                    <button type="submit" class="btn btn-primary" disabled>Simpan contoh</button>
+                                    <button type="submit" class="btn btn-primary" data-preview-submit-button disabled>Simpan contoh</button>
                                     <button type="reset" class="btn btn-outline-secondary">Atur ulang</button>
                                 </div>
                             </form>
@@ -246,10 +232,9 @@
                                 <div class="card-header">
                                     <h2 class="card-title" id="preview-table-title">DataTables · Aplikasi fiktif</h2>
                                 </div>
-                                <div class="card-body aun-table-panel">
-                                    <table class="table table-vcenter table-striped w-100" data-preview-table
-                                        aria-labelledby="preview-table-title">
-                                        <thead>
+                                <div class="card-body">
+                                    <x-ui.datatable label="Aplikasi fiktif" data-preview-table>
+                                        <x-slot:head>
                                             <tr>
                                                 <th scope="col" data-priority="1">Aplikasi</th>
                                                 <th scope="col">Kategori</th>
@@ -257,8 +242,7 @@
                                                 <th scope="col">Visibilitas</th>
                                                 <th scope="col" data-priority="2">Status</th>
                                             </tr>
-                                        </thead>
-                                        <tbody>
+                                        </x-slot:head>
                                             @foreach ($applications as [$name, $category, $department, $visibility, $status])
                                                 <tr>
                                                     <td>{{ $name }}</td>
@@ -268,8 +252,7 @@
                                                     <td><span class="badge {{ $status === 'Online' ? 'bg-green-lt' : 'bg-yellow-lt' }}">{{ $status }}</span></td>
                                                 </tr>
                                             @endforeach
-                                        </tbody>
-                                    </table>
+                                    </x-ui.datatable>
                                 </div>
                             </div>
                         </section>
@@ -278,6 +261,4 @@
             </div>
         </main>
     </div>
-</body>
-
-</html>
+</x-layouts.base>

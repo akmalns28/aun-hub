@@ -58,7 +58,7 @@ Use `data-placeholder` for searchable select instructions. Give a single select 
 
 ## Theme compatibility
 
-Set `data-bs-theme="light"` or `data-bs-theme="dark"` on the document element. Components use Tabler surface, text, and state variables from the active theme. The preview restores the preference from browser storage on load. Selection and validation states apply in both themes.
+The shared layout resolves the selected system, light, or dark preference before loading assets. Components use Tabler surface, text, and state variables from the active theme. See [Theme behavior](theme.md) for storage, synchronization, and the accessible toggle.
 
 ## DataTables configuration and export limits
 
