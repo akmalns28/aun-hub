@@ -141,10 +141,6 @@ body {
     overflow-wrap: anywhere;
 }
 
-.aun-theme-toggle .form-select {
-    width: auto;
-}
-
 .aun-portal-navbar {
     gap: 0.5rem;
 }

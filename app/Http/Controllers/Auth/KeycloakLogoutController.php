@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Identity\Keycloak\KeycloakDiscovery;
 use App\Services\Identity\Keycloak\KeycloakDiscoveryException;
 use App\Services\Identity\Keycloak\KeycloakSessions;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
@@ -53,9 +54,13 @@ class KeycloakLogoutController extends Controller
         return $this->redirect($endpoint.'?'.Arr::query($query));
     }
 
-    public function home(Request $request): Response
+    public function home(Request $request): Response|RedirectResponse
     {
         if (! $request->query->has('state')) {
+            if ($request->user('web') !== null) {
+                return new RedirectResponse(route('portal', absolute: false), 302, ['Cache-Control' => 'no-store']);
+            }
+
             return response()->view('welcome');
         }
 

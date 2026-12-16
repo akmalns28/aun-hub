@@ -74,9 +74,48 @@ class KeycloakSessionTest extends TestCase
     {
         $this->signIn();
 
+        $this->get('/')->assertRedirect('/portal');
         $this->get('/portal')->assertOk()->assertSee('method="POST"', escape: false)
             ->assertSee(route('logout'))->assertSee('name="_token"', escape: false)
+            ->assertSee('class="navbar-brand gap-2" href="'.route('portal').'"', false)
+            ->assertSee('href="'.route('settings').'"', false)
+            ->assertSee('Settings')->assertDontSee('Portal publik')
+            ->assertDontSee('name="theme"', false)
             ->assertDontSee(self::ID_TOKEN)->assertDontSee(self::REFRESH_TOKEN);
+        Http::assertNothingSent();
+    }
+
+    public function test_guests_must_authenticate_to_open_settings(): void
+    {
+        $this->getJson('/settings')->assertUnauthorized();
+        $this->get('/settings')->assertRedirectToRoute('login')->assertSessionHas('url.intended', route('settings'));
+        Http::assertNothingSent();
+    }
+
+    public function test_settings_uses_the_protected_layout_and_renders_all_theme_choices(): void
+    {
+        [$user] = $this->signIn();
+
+        $this->get('/settings')->assertOk()->assertViewIs('settings')
+            ->assertSee('<h1 class="page-title">Settings</h1>', false)
+            ->assertSee('Appearance')->assertSee($user->name)
+            ->assertSee('type="radio" name="theme" value="light"', false)
+            ->assertSee('type="radio" name="theme" value="dark"', false)
+            ->assertSee('type="radio" name="theme" value="system"', false)
+            ->assertSee('data-theme-preference checked', false)
+            ->assertSee('aria-current="page"', false)
+            ->assertSee('class="navbar-brand gap-2" href="'.route('portal').'"', false)
+            ->assertSee('PT Ari Utsaha Nusantara');
+        Http::assertNothingSent();
+    }
+
+    public function test_settings_rejects_a_local_login_without_keycloak_session_data(): void
+    {
+        [, $sessionId] = $this->signIn();
+        $this->record($sessionId)->delete();
+
+        $this->getJson('/settings')->assertUnauthorized();
+        $this->assertTerminated();
         Http::assertNothingSent();
     }
 
@@ -85,10 +124,12 @@ class KeycloakSessionTest extends TestCase
         $this->signIn(authAge: 28_799);
         $this->travel(1)->second();
 
-        $this->get('/portal')->assertRedirect('/')
+        $this->get('/')->assertRedirect('/portal');
+        $expired = $this->get('/portal')->assertRedirect('/')
             ->assertSessionHas('keycloak.auth_error', 'Sesi Anda berakhir. Silakan masuk kembali.');
         $this->assertTerminated();
-        $this->get('/')->assertOk()->assertSee('Sesi Anda berakhir. Silakan masuk kembali.')->assertSee('Masuk dengan SSO');
+        $this->withCookie(config('session.cookie'), $expired->getCookie(config('session.cookie'))->getValue())
+            ->get('/')->assertOk()->assertSee('Sesi Anda berakhir. Silakan masuk kembali.')->assertSee('Masuk dengan SSO');
         Http::assertNothingSent();
     }
 
@@ -309,7 +350,7 @@ class KeycloakSessionTest extends TestCase
         $this->assertGuest('web');
 
         $this->signIn(accessLifetime: 45);
-        $this->get('/')->assertOk();
+        $this->get('/')->assertRedirect('/portal');
         Http::assertNothingSent();
     }
 

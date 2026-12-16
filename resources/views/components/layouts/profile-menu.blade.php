@@ -23,6 +23,10 @@
         @endif
         @if ($identity['can_logout'] ?? false)
             <div class="dropdown-divider"></div>
+            <a @class(['dropdown-item', 'active' => request()->routeIs('settings')]) href="{{ route('settings') }}"
+                @if (request()->routeIs('settings')) aria-current="page" @endif>
+                <i class="ti ti-settings me-2" aria-hidden="true"></i> Settings
+            </a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="dropdown-item">

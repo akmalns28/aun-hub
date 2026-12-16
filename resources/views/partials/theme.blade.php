@@ -31,8 +31,8 @@
                 ? (system.matches ? 'dark' : 'light')
                 : preference;
 
-            for (const toggle of document.querySelectorAll('select[data-theme-preference]')) {
-                toggle.value = preference;
+            for (const option of document.querySelectorAll('input[type="radio"][data-theme-preference]')) {
+                option.checked = option.value === preference;
             }
         }
 
@@ -40,7 +40,7 @@
         document.addEventListener('DOMContentLoaded', () => apply(root.dataset.themePreference), { once: true });
 
         document.addEventListener('change', ({ target }) => {
-            if (!target.matches('select[data-theme-preference]') || !choices.includes(target.value)) {
+            if (!target.matches('input[type="radio"][data-theme-preference]:checked') || !choices.includes(target.value)) {
                 return;
             }
 

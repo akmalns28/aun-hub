@@ -2,11 +2,10 @@
     <div class="page">
         <header class="navbar">
             <div class="container-xl justify-content-between gap-2">
-                <a class="navbar-brand" href="{{ url('/') }}">
+                <a class="navbar-brand" href="{{ route(auth('web')->check() ? 'portal' : 'home') }}">
                     <i class="ti ti-apps me-2" aria-hidden="true"></i>
                     AUN Hub
                 </a>
-                <x-ui.theme-toggle />
             </div>
         </header>
 

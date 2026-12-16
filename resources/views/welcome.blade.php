@@ -1,8 +1,4 @@
-@php($signedIn = auth('web')->check())
-
-<x-layouts.public :navigation="[['label' => 'Beranda']]"
-    :login-url="route($signedIn ? 'portal' : 'login')"
-    :login-label="$signedIn ? 'Portal karyawan' : 'Masuk dengan SSO'">
+<x-layouts.public :navigation="[]" :login-url="route('login')">
     <x-ui.page-header title="AUN Hub" />
 
     <div class="page-body">

@@ -30,7 +30,35 @@ class UiLayoutTest extends TestCase
             ->assertViewIs('previews.'.$layout)
             ->assertSee('<title>'.$title.' | AUN Hub</title>', false)
             ->assertSee('name="csrf-token"', false)
-            ->assertSee('data-theme-preference', false);
+            ->assertSee('aun-hub-theme', false)
+            ->assertSeeText('PT Ari Utsaha Nusantara')
+            ->assertDontSee('aun-theme-toggle', false)
+            ->assertDontSee('name="theme"', false);
+    }
+
+    #[WithEnvironmentVariable('APP_VERSION', null)]
+    #[WithEnvironmentVariable('APP_SUPPORT_EMAIL', null)]
+    public function test_public_footer_shows_the_default_version_and_plain_contact_with_no_support_email(): void
+    {
+        $this->withoutVite();
+        $this->travelTo(now()->setYear(2034));
+
+        $this->get('/')->assertOk()
+            ->assertSeeText('© 2034 PT Ari Utsaha Nusantara. All rights reserved.')
+            ->assertSeeText('v0.2.0')
+            ->assertSee('<span>Contact Us</span>', false)
+            ->assertDontSee('href="mailto:', false);
+    }
+
+    #[WithEnvironmentVariable('APP_VERSION', '1.4.2')]
+    #[WithEnvironmentVariable('APP_SUPPORT_EMAIL', 'team+portal@example.test')]
+    public function test_public_footer_shows_the_configured_version_and_contact_link(): void
+    {
+        $this->withoutVite();
+
+        $this->get('/')->assertOk()
+            ->assertSeeText('v1.4.2')
+            ->assertSee('href="mailto:team%2Bportal@example.test">Contact Us</a>', false);
     }
 
     #[DataProvider('layouts')]
