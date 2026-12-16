@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Identity\Keycloak\KeycloakUserSyncService;
+use App\Services\Identity\RolePermissions;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class KeycloakUserSyncTest extends TestCase
@@ -23,6 +25,7 @@ class KeycloakUserSyncTest extends TestCase
         parent::setUp();
 
         config(['keycloak.issuer' => self::ISSUER]);
+        Role::create(['name' => RolePermissions::EMPLOYEE, 'guard_name' => RolePermissions::GUARD]);
     }
 
     public function test_it_creates_an_active_user_from_verified_claims_without_fetching_the_avatar(): void

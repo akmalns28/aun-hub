@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\Identity\Keycloak\KeycloakOidcClient;
+use App\Services\Identity\RolePermissions;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -53,6 +54,7 @@ class KeycloakAuthenticationTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
+        Role::create(['name' => RolePermissions::EMPLOYEE, 'guard_name' => RolePermissions::GUARD]);
         config([
             'app.url' => 'https://hub.example.test',
             'keycloak' => [
@@ -131,7 +133,8 @@ class KeycloakAuthenticationTest extends TestCase
 
     public function test_successful_callback_rotates_the_session_and_signs_in_the_synchronized_user(): void
     {
-        $role = Role::create(['name' => 'fixture-upstream-role']);
+        $superAdmin = Role::create(['name' => RolePermissions::SUPER_ADMIN, 'guard_name' => RolePermissions::GUARD]);
+        $departmentAdmin = Role::create(['name' => RolePermissions::DEPARTMENT_ADMIN, 'guard_name' => RolePermissions::GUARD]);
         $legacy = User::factory()->create([
             'keycloak_issuer' => null,
             'keycloak_sub' => null,
@@ -140,8 +143,8 @@ class KeycloakAuthenticationTest extends TestCase
         $this->fakeProvider();
         $attempt = $this->beginLogin();
         $idToken = $this->signedToken($attempt['nonce'], [
-            'realm_access' => ['roles' => [$role->name]],
-            'resource_access' => [self::CLIENT_ID => ['roles' => [$role->name]]],
+            'realm_access' => ['roles' => [$superAdmin->name]],
+            'resource_access' => [self::CLIENT_ID => ['roles' => [$departmentAdmin->name]]],
         ]);
         $this->fakeToken($idToken);
 
@@ -161,7 +164,9 @@ class KeycloakAuthenticationTest extends TestCase
         $this->assertNotNull($user->email_verified_at);
         $this->assertSame('Team <Example>', $user->name);
         $this->assertDatabaseCount('users', 2);
-        $this->assertDatabaseCount('model_has_roles', 0);
+        $this->assertSame(['employee'], $user->getRoleNames()->all());
+        $this->assertNotNull($user->employee_role_initialized_at);
+        $this->assertDatabaseCount('model_has_roles', 1);
         $this->assertDatabaseCount('model_has_permissions', 0);
 
         $record = DB::table('keycloak_sessions')->where('session_key', hash('sha256', $newSession))->first();
@@ -363,6 +368,21 @@ class KeycloakAuthenticationTest extends TestCase
         $this->assertGuest('web');
         $this->assertFalse($user->fresh()->is_active);
         $this->assertNull($user->fresh()->last_login_at);
+    }
+
+    public function test_a_first_login_fails_closed_when_employee_role_has_not_been_seeded(): void
+    {
+        Role::findByName(RolePermissions::EMPLOYEE, RolePermissions::GUARD)->delete();
+        $this->fakeProvider();
+        $attempt = $this->beginLogin();
+        $this->fakeToken($this->signedToken($attempt['nonce']));
+
+        $this->sendCallback($attempt)->assertRedirect('/')->assertSessionHas('keycloak.auth_error', 'Masuk dengan SSO gagal. Silakan coba lagi.');
+
+        $this->assertGuest('web');
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('model_has_roles', 0);
+        $this->assertDatabaseCount('keycloak_sessions', 0);
     }
 
     public function test_a_transaction_expiring_during_token_exchange_cannot_establish_a_session(): void

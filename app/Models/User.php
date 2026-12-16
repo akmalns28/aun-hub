@@ -39,6 +39,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
             'last_synced_at' => 'datetime',
+            'employee_role_initialized_at' => 'datetime',
         ];
     }
 }

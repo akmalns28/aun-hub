@@ -3,8 +3,10 @@
 namespace App\Services\Identity\Keycloak;
 
 use App\Models\User;
+use App\Services\Identity\RolePermissions;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Spatie\Permission\Models\Role;
 
 class KeycloakUserSyncService
 {
@@ -43,15 +45,29 @@ class KeycloakUserSyncService
         ];
 
         return DB::transaction(function () use ($identity, $profile, $emailIsVerified): User {
-            // The unique index serializes concurrent writes, including the first insert.
-            User::query()->upsert(
-                [$identity + ['name' => $profile['name']]],
-                array_keys($identity),
-                ['updated_at'],
-            );
+            // A competing insert must commit before the existing identity can be read and locked.
+            $user = User::unguarded(fn (): User => User::query()->lockForUpdate()->createOrFirst(
+                $identity,
+                ['name' => $profile['name'], 'is_active' => true],
+            ));
 
-            $user = User::query()->where($identity)->lockForUpdate()->firstOrFail();
+            if (! $user->exists) {
+                throw new KeycloakAuthenticationException;
+            }
+
             $syncedAt = now();
+            if ($user->wasRecentlyCreated && $user->is_active) {
+                $role = Role::query()->where([
+                    'name' => RolePermissions::EMPLOYEE,
+                    'guard_name' => RolePermissions::GUARD,
+                ])->first();
+                if ($role === null) {
+                    throw new KeycloakAuthenticationException;
+                }
+
+                $user->assignRole($role);
+                $user->forceFill(['employee_role_initialized_at' => $syncedAt]);
+            }
             $verifiedAt = null;
 
             if ($emailIsVerified) {
@@ -60,10 +76,12 @@ class KeycloakUserSyncService
                     : $syncedAt;
             }
 
-            $user->fill($profile)->forceFill([
+            if (! $user->fill($profile)->forceFill([
                 'email_verified_at' => $verifiedAt,
                 'last_synced_at' => $syncedAt,
-            ])->save();
+            ])->save()) {
+                throw new KeycloakAuthenticationException;
+            }
 
             return $user;
         }, attempts: 3);
