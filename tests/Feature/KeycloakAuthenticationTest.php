@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\Identity\Keycloak\KeycloakOidcClient;
 use App\Services\Identity\RolePermissions;
+use Database\Seeders\RolePermissionSeeder;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -54,7 +55,7 @@ class KeycloakAuthenticationTest extends TestCase
         parent::setUp();
 
         $this->withoutVite();
-        Role::create(['name' => RolePermissions::EMPLOYEE, 'guard_name' => RolePermissions::GUARD]);
+        $this->seed(RolePermissionSeeder::class);
         config([
             'app.url' => 'https://hub.example.test',
             'keycloak' => [
@@ -133,8 +134,8 @@ class KeycloakAuthenticationTest extends TestCase
 
     public function test_successful_callback_rotates_the_session_and_signs_in_the_synchronized_user(): void
     {
-        $superAdmin = Role::create(['name' => RolePermissions::SUPER_ADMIN, 'guard_name' => RolePermissions::GUARD]);
-        $departmentAdmin = Role::create(['name' => RolePermissions::DEPARTMENT_ADMIN, 'guard_name' => RolePermissions::GUARD]);
+        $superAdmin = Role::findByName(RolePermissions::SUPER_ADMIN, RolePermissions::GUARD);
+        $departmentAdmin = Role::findByName(RolePermissions::DEPARTMENT_ADMIN, RolePermissions::GUARD);
         $legacy = User::factory()->create([
             'keycloak_issuer' => null,
             'keycloak_sub' => null,

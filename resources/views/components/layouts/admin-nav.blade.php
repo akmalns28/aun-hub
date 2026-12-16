@@ -1,9 +1,12 @@
-@props(['navigation', 'canView' => null, 'routeOverrides' => []])
+@props(['navigation', 'canView' => null, 'routeOverrides' => [], 'showUnavailable' => false])
+
+@php
+    $canView ??= fn (array $item): bool => Gate::allows($item['permission']);
+@endphp
 
 <ul class="navbar-nav aun-admin-nav">
     @foreach ($navigation as $section)
         @php
-            $items = $canView ? array_filter($section['items'], $canView) : $section['items'];
             $items = array_map(function ($item) use ($routeOverrides) {
                 $route = $item['route'] ?? null;
                 $route = $routeOverrides[$route] ?? $route;
@@ -12,7 +15,8 @@
                 $item['active'] = $item['enabled'] && request()->routeIs($route);
 
                 return $item;
-            }, $items);
+            }, $section['items']);
+            $items = array_filter($items, fn (array $item): bool => ($showUnavailable || $item['enabled']) && $canView($item));
             $active = in_array(true, array_column($items, 'active'), true);
         @endphp
 

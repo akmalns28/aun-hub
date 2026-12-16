@@ -6,6 +6,7 @@
     'navigation' => config('navigation.admin'),
     'routeOverrides' => [],
     'canView' => null,
+    'showUnavailable' => false,
     'homeRoute' => null,
 ])
 
@@ -21,7 +22,8 @@
                     <i class="ti ti-apps" aria-hidden="true"></i> AUN Hub
                 </a>
                 <nav id="admin-nav" class="collapse navbar-collapse" aria-label="Menu administrasi">
-                    <x-layouts.admin-nav :navigation="$navigation" :can-view="$canView" :route-overrides="$routeOverrides" />
+                    <x-layouts.admin-nav :navigation="$navigation" :can-view="$canView" :route-overrides="$routeOverrides"
+                        :show-unavailable="$showUnavailable" />
                 </nav>
             </div>
         </aside>
