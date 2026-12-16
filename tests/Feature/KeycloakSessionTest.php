@@ -415,6 +415,87 @@ class KeycloakSessionTest extends TestCase
         $this->assertTerminated();
     }
 
+    public function test_logout_can_finish_while_another_request_holds_the_refresh_lock(): void
+    {
+        config(['session.driver' => 'database']);
+        [, $sessionId] = $this->signIn(accessLifetime: 45);
+        $lock = Cache::store('database')->lock('keycloak.session.refresh.'.hash('sha256', $sessionId), 50);
+        $this->assertTrue($lock->get());
+        $this->fakeProvider(includeLogout: false);
+
+        try {
+            $this->post('/logout')->assertRedirect('/');
+            $this->assertTerminated();
+            $this->assertDatabaseMissing('sessions', ['id' => $sessionId]);
+            Http::assertNotSent(fn (Request $request): bool => $request->url() === self::TOKEN);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_refresh_fails_closed_when_the_account_is_disabled_before_the_provider_replies(): void
+    {
+        [$user] = $this->signIn(accessLifetime: 45);
+        $this->fakeProvider([self::TOKEN => function () use ($user) {
+            $user->forceFill(['is_active' => false])->save();
+
+            return Http::response($this->tokenResponse(['refresh_token' => 'rotated-refresh-fixture']));
+        }]);
+
+        $this->getJson('/portal')->assertUnauthorized();
+        $this->assertFalse($user->fresh()->is_active);
+        $this->assertTerminated();
+    }
+
+    public function test_refresh_cannot_extend_a_session_whose_absolute_deadline_passes_during_the_request(): void
+    {
+        $this->signIn(accessLifetime: 45, authAge: 28_799);
+        $this->fakeProvider([self::TOKEN => function () {
+            $this->travel(1)->second();
+
+            return Http::response($this->tokenResponse());
+        }]);
+
+        $this->getJson('/portal')->assertUnauthorized();
+        $this->assertTerminated();
+    }
+
+    public function test_an_authenticated_response_finishing_after_logout_keeps_the_old_session_and_cookies_retired(): void
+    {
+        [, $sessionId] = $this->signIn();
+        $handler = session()->driver()->getHandler();
+
+        Route::middleware(['web', EnsureKeycloakSession::class])->get('/session-finalization-test', function () use ($sessionId, $handler) {
+            // The other request has finished invalidating both server-side records.
+            $this->record($sessionId)->delete();
+            $handler->destroy($sessionId);
+
+            return response()->noContent();
+        });
+
+        $this->get('/session-finalization-test')->assertNoContent()
+            ->assertCookieMissing(config('session.cookie'))->assertCookieMissing('XSRF-TOKEN');
+        $this->assertSame('', $handler->read($sessionId));
+
+        Auth::forgetGuards();
+        $this->getJson('/portal')->assertUnauthorized();
+        Http::assertNothingSent();
+    }
+
+    public function test_an_upstream_refresh_rejection_ends_local_access_without_polling_the_provider(): void
+    {
+        $this->signIn();
+        $this->fakeProvider([self::TOKEN => Http::response(['error' => 'invalid_grant'], 400)]);
+
+        $this->get('/portal')->assertOk();
+        Http::assertNothingSent();
+
+        $this->travel(240)->seconds();
+        $this->getJson('/portal')->assertUnauthorized();
+        $this->assertTerminated();
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::TOKEN && $request['grant_type'] === 'refresh_token');
+    }
+
     public function test_refresh_token_expiration_ends_the_session_without_an_upstream_call(): void
     {
         $this->signIn(accessLifetime: 45, refreshLifetime: 1);
@@ -503,6 +584,7 @@ class KeycloakSessionTest extends TestCase
         $this->withCookie(config('session.cookie'), $newSession);
         $this->get('/?state=incorrect')->assertRedirect('/')->assertSessionHas('keycloak.logout_state');
         $this->get('/?state='.$parameters['state'])->assertRedirect('/')->assertSessionMissing('keycloak.logout_state');
+        $this->assertStringNotContainsString($parameters['state'], serialize(session()->all()));
         $this->get('/')->assertOk()->assertSee('Masuk dengan SSO');
     }
 

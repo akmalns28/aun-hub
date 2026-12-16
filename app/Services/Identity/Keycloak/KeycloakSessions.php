@@ -3,6 +3,7 @@
 namespace App\Services\Identity\Keycloak;
 
 use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Query\Builder;
@@ -75,9 +76,12 @@ class KeycloakSessions
                 $tokens = $this->oidc->refresh($state);
                 $state = array_replace($state, array_filter($tokens, static fn (mixed $value): bool => $value !== null));
                 $this->validateState($state, $user, (int) $record->expires_at);
+                $activeIdentity = $this->activeUser($user->getKey())
+                    ->where('keycloak_issuer', $user->keycloak_issuer)
+                    ->where('keycloak_sub', $user->keycloak_sub);
 
                 if ($state['access_expires_at'] <= now()->timestamp
-                    || $current->where('expires_at', '>', now()->timestamp)->update([
+                    || $current->where('expires_at', '>', now()->timestamp)->whereExists($activeIdentity)->update([
                         'payload' => $this->encrypt($state),
                         'version' => $record->version + 1,
                     ]) !== 1) {
@@ -103,6 +107,24 @@ class KeycloakSessions
     public function exists(string $sessionId): bool
     {
         return $this->record($sessionId)->exists();
+    }
+
+    /** @param  Closure(): void  $persist */
+    public function persistAuthenticatedSession(#[SensitiveParameter] string $sessionId, int|string $userId, Closure $persist): bool
+    {
+        return DB::transaction(function () use ($sessionId, $userId, $persist): bool {
+            // Serialize the final session write with removal of the authoritative Keycloak record.
+            $record = $this->record($sessionId)->where('user_id', $userId)
+                ->whereExists($this->activeUser($userId))->lockForUpdate()->first(['expires_at']);
+
+            if ($record === null || $record->expires_at <= now()->timestamp) {
+                return false;
+            }
+
+            $persist();
+
+            return true;
+        });
     }
 
     public function terminate(Request $request, bool $captureHint = false): ?string
@@ -151,6 +173,11 @@ class KeycloakSessions
     private function record(string $sessionId): Builder
     {
         return DB::table('keycloak_sessions')->where('session_key', hash('sha256', $sessionId));
+    }
+
+    private function activeUser(int|string $userId): Builder
+    {
+        return User::query()->whereKey($userId)->where('is_active', true)->select('id')->toBase();
     }
 
     /**

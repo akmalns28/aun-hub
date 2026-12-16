@@ -180,6 +180,8 @@ class KeycloakAuthenticationTest extends TestCase
         $this->assertStringNotContainsString($idToken, serialize(session()->all()));
         $this->assertStringNotContainsString(self::ACCESS_TOKEN, serialize(session()->all()));
         $this->assertStringNotContainsString(self::REFRESH_TOKEN, serialize(session()->all()));
+        $this->assertStringNotContainsString('code-fixture-only', serialize(session()->all()));
+        $this->assertStringNotContainsString($attempt['state'], serialize(session()->all()));
         $this->assertStringNotContainsString($record->payload, implode(';', $response->headers->all('set-cookie')));
 
         Http::assertSent(function (Request $request) use ($attempt): bool {
