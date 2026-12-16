@@ -21,6 +21,8 @@ class FoundationTest extends TestCase
     #[WithEnvironmentVariable('APP_TIMEZONE', null)]
     public function test_application_boots_with_aun_hub_defaults_and_serves_its_health_route(): void
     {
+        $this->withoutVite();
+
         $this->assertTrue($this->app->environment('testing'));
         $this->assertSame('id', $this->app->getLocale());
         $this->assertSame('Asia/Jakarta', date_default_timezone_get());
@@ -69,6 +71,8 @@ class FoundationTest extends TestCase
     #[WithEnvironmentVariable('SESSION_SAME_SITE', null)]
     public function test_production_disables_debug_tools_and_defaults_to_secure_session_cookies(): void
     {
+        $this->withoutVite();
+
         $this->assertTrue($this->app->isProduction());
         $this->assertFalse(config('app.debug'));
         $this->assertFalse(Route::has('boost.browser-logs'));

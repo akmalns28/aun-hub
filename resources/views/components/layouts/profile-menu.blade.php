@@ -10,11 +10,16 @@
     <div class="dropdown-menu dropdown-menu-end aun-profile-menu">
         <div class="px-3 py-2">
             <div class="fw-semibold">{{ $identity['name'] }}</div>
-            <div class="text-secondary">{{ $identity['department'] }}</div>
-            <div class="text-secondary">{{ $identity['division'] }}</div>
+            @foreach (['email', 'department', 'division'] as $field)
+                @if (filled($identity[$field] ?? null))
+                    <div class="text-secondary">{{ $identity[$field] }}</div>
+                @endif
+            @endforeach
         </div>
-        <div class="dropdown-divider"></div>
-        <button type="button" class="dropdown-item" disabled>Profile</button>
-        <button type="button" class="dropdown-item" disabled>Logout</button>
+        @if (isset($identity['department'], $identity['division']))
+            <div class="dropdown-divider"></div>
+            <button type="button" class="dropdown-item" disabled>Profile</button>
+            <button type="button" class="dropdown-item" disabled>Logout</button>
+        @endif
     </div>
 </div>

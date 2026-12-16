@@ -3,6 +3,8 @@
     'homeRoute' => 'home',
     'navigation' => config('navigation.public'),
     'identity' => null,
+    'loginUrl' => null,
+    'loginLabel' => 'Masuk dengan SSO',
 ])
 
 @php
@@ -41,6 +43,8 @@
                     <x-ui.theme-toggle />
                     @if ($identity)
                         <x-layouts.profile-menu :identity="$identity" />
+                    @elseif ($loginUrl)
+                        <a class="btn btn-outline-primary" href="{{ $loginUrl }}">{{ $loginLabel }}</a>
                     @else
                         <x-ui.button variant="outline-primary" disabled>Login</x-ui.button>
                     @endif
