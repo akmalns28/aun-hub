@@ -27,6 +27,10 @@
         <div class="aun-error-code">{{ $status }}</div>
         <h1>{{ $title }}</h1>
         <p class="text-secondary">{{ $message }}</p>
-        <a class="btn btn-primary" href="{{ url('/') }}">Kembali ke beranda</a>
+        @hasSection('error-actions')
+            @yield('error-actions')
+        @else
+            <a class="btn btn-primary" href="{{ url('/') }}">Kembali ke beranda</a>
+        @endif
     </main>
 </x-layouts.base>

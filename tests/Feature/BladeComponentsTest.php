@@ -2,12 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class BladeComponentsTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     public function test_form_controls_restore_old_input_and_associate_labels_and_errors(): void
     {
         Route::middleware('web')->post('/component-test', fn () => redirect('/component-test')->withInput()->withErrors([
@@ -90,12 +95,33 @@ class BladeComponentsTest extends TestCase
     public function test_admin_navigation_filters_items_and_hides_empty_groups(): void
     {
         $view = $this->blade(<<<'BLADE'
-            <x-layouts.admin-nav :navigation="config('navigation.admin')" :can-view="$canView" />
+            <x-layouts.admin-nav :navigation="config('navigation.admin')" :can-view="$canView" show-unavailable />
             BLADE, ['canView' => fn (array $item): bool => $item['permission'] === 'divisions.view']);
 
         $view->assertSee('Organization')
             ->assertSee('Divisions')
             ->assertDontSee('Departments')
             ->assertDontSee('Application Management');
+    }
+
+    public function test_admin_navigation_requires_permission_and_an_existing_route(): void
+    {
+        $user = User::factory()->create();
+        $user->givePermissionTo(Permission::create(['name' => 'admin.access']));
+
+        $this->actingAs($user, 'web')->blade(<<<'BLADE'
+            <x-layouts.admin-nav :navigation="$navigation" />
+            BLADE, ['navigation' => [
+            ['label' => 'Dashboard group', 'icon' => 'dashboard', 'items' => [
+                ['label' => 'Allowed dashboard', 'route' => 'admin.dashboard', 'permission' => 'admin.access'],
+                ['label' => 'Unavailable module', 'route' => 'admin.unavailable', 'permission' => 'admin.access'],
+            ]],
+            ['label' => 'Settings group', 'icon' => 'settings', 'items' => [
+                ['label' => 'Restricted settings', 'route' => 'settings', 'permission' => 'settings.manage'],
+            ]],
+        ]])->assertSee('Allowed dashboard')
+            ->assertDontSee('Unavailable module')
+            ->assertDontSee('Settings group')
+            ->assertDontSee('Restricted settings');
     }
 }

@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Http\Middleware\EnsureKeycloakSession;
 use App\Models\User;
 use App\Services\Identity\Keycloak\KeycloakSessions;
+use App\Services\Identity\RolePermissions;
+use Database\Seeders\RolePermissionSeeder;
 use Firebase\JWT\JWT;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -84,15 +86,150 @@ class KeycloakSessionTest extends TestCase
             ->assertSee('class="navbar-brand gap-2" href="'.route('portal').'"', false)
             ->assertSee('href="'.route('settings').'"', false)
             ->assertSee('Settings')->assertDontSee('Portal publik')
+            ->assertDontSee('href="'.route('admin.dashboard').'"', false)
             ->assertDontSee('name="theme"', false)
             ->assertDontSee(self::ID_TOKEN)->assertDontSee(self::REFRESH_TOKEN);
         Http::assertNothingSent();
     }
 
-    public function test_guests_must_authenticate_to_open_settings(): void
+    #[DataProvider('protectedPages')]
+    public function test_guests_must_authenticate_to_open_protected_pages(string $route): void
     {
-        $this->getJson('/settings')->assertUnauthorized();
-        $this->get('/settings')->assertRedirectToRoute('login')->assertSessionHas('url.intended', route('settings'));
+        $url = route($route);
+        $this->getJson($url)->assertUnauthorized();
+        $this->get($url)->assertRedirectToRoute('login')->assertSessionHas('url.intended', $url);
+        Http::assertNothingSent();
+    }
+
+    public static function protectedPages(): array
+    {
+        return [['portal'], ['settings'], ['admin.dashboard']];
+    }
+
+    public function test_an_employee_cannot_open_admin_by_url_and_receives_safe_403_navigation(): void
+    {
+        $this->signIn();
+
+        $this->get('/admin')->assertForbidden()->assertSeeText('Akses ditolak')
+            ->assertSee('href="'.route('portal').'"', false)
+            ->assertSee('action="'.route('logout').'"', false)
+            ->assertSee('name="_token"', false)
+            ->assertSee('aun-hub-theme')->assertDontSee('admin.access');
+        $this->getJson('/admin')->assertForbidden()->assertDontSee('admin.access');
+        $this->assertAuthenticated('web');
+        Http::assertNothingSent();
+    }
+
+    #[DataProvider('administratorRoles')]
+    public function test_an_administrator_sees_the_dashboard_and_only_implemented_navigation(string $role): void
+    {
+        [$user] = $this->signIn(role: $role);
+
+        $this->get('/admin')->assertOk()->assertViewIs('admin.dashboard')
+            ->assertSeeText($user->name)->assertSeeText($user->email)
+            ->assertSee('href="'.route('portal').'"', false)
+            ->assertSee('href="'.route('settings').'"', false)
+            ->assertSee('href="'.route('admin.dashboard').'"', false)
+            ->assertSee('aria-current="page"', false)
+            ->assertSeeText('PT Ari Utsaha Nusantara')->assertSee('aun-hub-theme')
+            ->assertDontSee('name="theme"', false)
+            ->assertDontSeeText('Organization')->assertDontSeeText('Application Management')->assertDontSeeText('Segera');
+        Http::assertNothingSent();
+    }
+
+    public static function administratorRoles(): array
+    {
+        return [[RolePermissions::DEPARTMENT_ADMIN], [RolePermissions::SUPER_ADMIN]];
+    }
+
+    public function test_admin_permission_alone_does_not_grant_portal_or_settings_access(): void
+    {
+        [$user] = $this->signIn(role: null);
+        $user->givePermissionTo(Permission::create(['name' => 'admin.access']));
+
+        $this->get('/admin')->assertOk()->assertSeeText('Dashboard administrasi')
+            ->assertDontSee('href="'.route('portal').'"', false)
+            ->assertDontSee('href="'.route('settings').'"', false);
+        $this->get('/portal')->assertForbidden()->assertSee('href="'.route('admin.dashboard').'"', false);
+        $this->getJson('/settings')->assertForbidden();
+        Http::assertNothingSent();
+    }
+
+    public function test_a_user_without_grants_reaches_a_403_without_a_redirect_loop_and_can_sign_out(): void
+    {
+        $this->signIn(role: null);
+        $this->fakeProvider(includeLogout: false);
+
+        $this->get('/')->assertRedirect('/portal');
+        $this->get('/portal')->assertForbidden()->assertHeaderMissing('Location')
+            ->assertSee('action="'.route('logout').'"', false)
+            ->assertDontSee('href="'.route('home').'"', false);
+        $this->getJson('/settings')->assertForbidden();
+        $this->getJson('/admin')->assertForbidden();
+
+        $logout = $this->post('/logout')->assertRedirect('/');
+        $this->assertTerminated();
+        $this->withCookie(config('session.cookie'), $logout->getCookie(config('session.cookie'))->getValue())
+            ->get('/')->assertOk()->assertSeeText('Masuk dengan SSO');
+    }
+
+    public function test_revoking_settings_permission_removes_the_link_and_denies_direct_access(): void
+    {
+        $this->signIn();
+        $this->get('/settings')->assertOk();
+        Role::findByName(RolePermissions::EMPLOYEE, 'web')->revokePermissionTo('settings.manage');
+        Auth::forgetGuards();
+
+        $this->get('/portal')->assertOk()->assertDontSee('href="'.route('settings').'"', false);
+        $this->get('/settings')->assertForbidden();
+        Http::assertNothingSent();
+    }
+
+    public function test_permission_and_role_revocations_apply_to_two_active_sessions(): void
+    {
+        [$user, $firstSession, $authTime] = $this->signIn(role: RolePermissions::DEPARTMENT_ADMIN);
+        $secondSession = $this->openKeycloakSession($user, $authTime, 300, 1800);
+        $this->assertNotSame($firstSession, $secondSession);
+
+        foreach ([$firstSession, $secondSession] as $sessionId) {
+            Auth::forgetGuards();
+            $this->withCookie(config('session.cookie'), $sessionId)->get('/admin')->assertOk();
+        }
+
+        Role::findByName(RolePermissions::DEPARTMENT_ADMIN, 'web')->revokePermissionTo('admin.access');
+        foreach ([$firstSession, $secondSession] as $sessionId) {
+            Auth::forgetGuards();
+            $this->withCookie(config('session.cookie'), $sessionId)->getJson('/admin')->assertForbidden();
+            $this->get('/portal')->assertOk()->assertDontSee('href="'.route('admin.dashboard').'"', false);
+        }
+
+        $user->removeRole(RolePermissions::DEPARTMENT_ADMIN);
+        foreach ([$firstSession, $secondSession] as $sessionId) {
+            Auth::forgetGuards();
+            $this->withCookie(config('session.cookie'), $sessionId)->getJson('/portal')->assertForbidden();
+            $this->assertNotNull($this->record($sessionId)->first());
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_the_super_admin_role_cannot_bypass_missing_permissions_or_the_profile_policy(): void
+    {
+        [$user] = $this->signIn(role: RolePermissions::SUPER_ADMIN);
+        $other = User::factory()->create();
+        $this->assertTrue($user->can('viewProfile', $user));
+        $this->assertTrue($user->can('user.view'));
+        $this->assertFalse($user->can('viewProfile', $other));
+        Role::findByName(RolePermissions::SUPER_ADMIN, 'web')->revokePermissionTo('admin.access');
+        $this->getJson('/admin')->assertForbidden();
+    }
+
+    public function test_admin_permission_cannot_bypass_local_account_deactivation(): void
+    {
+        [$user] = $this->signIn(role: RolePermissions::SUPER_ADMIN);
+        $user->forceFill(['is_active' => false])->save();
+
+        $this->getJson('/admin')->assertUnauthorized();
+        $this->assertTerminated();
         Http::assertNothingSent();
     }
 
@@ -411,16 +548,29 @@ class KeycloakSessionTest extends TestCase
     /**
      * @return array{User, string, int}
      */
-    private function signIn(int $accessLifetime = 300, int $refreshLifetime = 1800, int $authAge = 60): array
+    private function signIn(int $accessLifetime = 300, int $refreshLifetime = 1800, int $authAge = 60, ?string $role = RolePermissions::EMPLOYEE): array
     {
         $user = User::factory()->create(['keycloak_sub' => self::SUBJECT, 'last_login_at' => now()]);
-        $this->withSession([Auth::guard('web')->getName() => $user->id]);
+        if ($role !== null) {
+            $this->artisan('db:seed', ['--class' => RolePermissionSeeder::class, '--force' => true])->assertSuccessful();
+            $user->assignRole($role);
+        }
+
+        $authTime = now()->timestamp - $authAge;
+        $sessionId = $this->openKeycloakSession($user, $authTime, $accessLifetime, $refreshLifetime);
+
+        return [$user, $sessionId, $authTime];
+    }
+
+    private function openKeycloakSession(User $user, int $authTime, int $accessLifetime, int $refreshLifetime): string
+    {
         $session = session()->driver();
+        $session->migrate();
+        $this->withSession([Auth::guard('web')->getName() => $user->id]);
         $session->save();
         $sessionId = $session->getId();
         $this->withCookie(config('session.cookie'), $sessionId)->withCredentials();
         $now = now()->timestamp;
-        $authTime = $now - $authAge;
         app(KeycloakSessions::class)->start($sessionId, $user, [
             'id_token' => self::ID_TOKEN,
             'refresh_token' => self::REFRESH_TOKEN,
@@ -430,7 +580,7 @@ class KeycloakSessionTest extends TestCase
             'claims' => ['iss' => self::ISSUER, 'sub' => self::SUBJECT, 'nonce' => 'original-nonce', 'auth_time' => $authTime, 'iat' => $now - 1, 'exp' => $now + 300],
         ]);
 
-        return [$user, $sessionId, $authTime];
+        return $sessionId;
     }
 
     private function record(string $sessionId): Builder

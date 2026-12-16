@@ -15,7 +15,7 @@ return [
 
     'admin' => [
         ['icon' => 'dashboard', 'items' => [
-            ['label' => 'Dashboard', 'permission' => 'dashboard.view', 'route' => 'admin.dashboard'],
+            ['label' => 'Dashboard', 'permission' => 'admin.access', 'route' => 'admin.dashboard'],
         ]],
         ['label' => 'Organization', 'icon' => 'sitemap', 'items' => [
             ['label' => 'Departments', 'permission' => 'departments.view'],

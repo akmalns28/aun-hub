@@ -1,7 +1,8 @@
-@props(['title' => null, 'homeRoute' => 'portal', 'identity' => null, 'navigation' => null])
+@props(['title' => null, 'homeRoute' => null, 'identity' => null, 'navigation' => null])
 
 @php
     $user = auth('web')->user();
+    $homeRoute ??= $user?->cannot('portal.access') ? 'settings' : 'portal';
     if ($identity === null && $user !== null) {
         $identity = ['name' => $user->name, 'email' => $user->email, 'can_logout' => true];
     }

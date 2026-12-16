@@ -20,6 +20,7 @@
     description="Ringkasan aplikasi fiktif dan pratinjau komponen administrasi."
     :breadcrumbs="[['label' => 'UI Preview', 'route' => 'ui.preview'], ['label' => 'Administrasi']]"
     :identity="$identity" :route-overrides="['admin.dashboard' => 'ui.preview.admin']"
+    :can-view="fn (array $item): bool => true" show-unavailable
     home-route="ui.preview.admin" data-ui-preview>
     <x-slot:actions>
         <a class="btn btn-outline-secondary" href="{{ route('ui.preview.portal') }}">Portal karyawan</a>

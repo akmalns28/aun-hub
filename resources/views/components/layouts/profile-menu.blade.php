@@ -23,10 +23,18 @@
         @endif
         @if ($identity['can_logout'] ?? false)
             <div class="dropdown-divider"></div>
-            <a @class(['dropdown-item', 'active' => request()->routeIs('settings')]) href="{{ route('settings') }}"
-                @if (request()->routeIs('settings')) aria-current="page" @endif>
-                <i class="ti ti-settings me-2" aria-hidden="true"></i> Settings
-            </a>
+            @can('admin.access')
+                <a @class(['dropdown-item', 'active' => request()->routeIs('admin.dashboard')]) href="{{ route('admin.dashboard') }}"
+                    @if (request()->routeIs('admin.dashboard')) aria-current="page" @endif>
+                    <i class="ti ti-dashboard me-2" aria-hidden="true"></i> Administration
+                </a>
+            @endcan
+            @can('settings.manage')
+                <a @class(['dropdown-item', 'active' => request()->routeIs('settings')]) href="{{ route('settings') }}"
+                    @if (request()->routeIs('settings')) aria-current="page" @endif>
+                    <i class="ti ti-settings me-2" aria-hidden="true"></i> Settings
+                </a>
+            @endcan
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="dropdown-item">
