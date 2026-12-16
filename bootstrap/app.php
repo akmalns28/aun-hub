@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Middleware\DiscardRetiredLoginCookies;
+use App\Http\Middleware\StartKeycloakSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -16,7 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(prepend: [DiscardRetiredLoginCookies::class]);
+        $middleware->web(
+            prepend: [DiscardRetiredLoginCookies::class],
+            replace: [StartSession::class => StartKeycloakSession::class],
+        );
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
