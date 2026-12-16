@@ -66,10 +66,10 @@ class FoundationTest extends TestCase
     #[WithEnvironmentVariable('APP_DEBUG', 'true')]
     #[WithEnvironmentVariable('BOOST_ENABLED', 'true')]
     #[WithEnvironmentVariable('BOOST_BROWSER_LOGS_WATCHER', 'true')]
-    #[WithEnvironmentVariable('SESSION_SECURE_COOKIE', null)]
-    #[WithEnvironmentVariable('SESSION_HTTP_ONLY', null)]
-    #[WithEnvironmentVariable('SESSION_SAME_SITE', null)]
-    public function test_production_disables_debug_tools_and_defaults_to_secure_session_cookies(): void
+    #[WithEnvironmentVariable('SESSION_SECURE_COOKIE', 'false')]
+    #[WithEnvironmentVariable('SESSION_HTTP_ONLY', 'false')]
+    #[WithEnvironmentVariable('SESSION_SAME_SITE', 'none')]
+    public function test_production_disables_debug_tools_and_enforces_secure_session_cookies(): void
     {
         $this->withoutVite();
 

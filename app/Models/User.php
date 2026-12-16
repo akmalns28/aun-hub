@@ -21,6 +21,11 @@ class User extends Authenticatable
         return null;
     }
 
+    public function getRememberToken(): ?string
+    {
+        return null;
+    }
+
     /**
      * @return array<string, string>
      */

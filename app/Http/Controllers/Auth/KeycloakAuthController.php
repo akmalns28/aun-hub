@@ -7,6 +7,7 @@ use App\Services\Identity\Keycloak\KeycloakAuthenticationException;
 use App\Services\Identity\Keycloak\KeycloakDiscoveryException;
 use App\Services\Identity\Keycloak\KeycloakLoginTransactions;
 use App\Services\Identity\Keycloak\KeycloakOidcClient;
+use App\Services\Identity\Keycloak\KeycloakSessions;
 use App\Services\Identity\Keycloak\KeycloakUserSyncService;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\EncryptException;
@@ -14,7 +15,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -44,7 +44,7 @@ class KeycloakAuthController extends Controller
         }
     }
 
-    public function callback(Request $request, KeycloakUserSyncService $users): RedirectResponse
+    public function callback(Request $request, KeycloakUserSyncService $users, KeycloakSessions $sessions): RedirectResponse
     {
         if ($request->user('web') !== null) {
             return $this->redirectWithoutReferrer(route('portal', absolute: false));
@@ -78,24 +78,21 @@ class KeycloakAuthController extends Controller
                 return $this->failedLogin($request, 'Akun Anda tidak aktif. Hubungi administrator.');
             }
 
-            $logoutHint = Crypt::encryptString($identity['id_token']);
             $this->transactions->complete($sessionId, $transaction['expires_at']);
             $loginStarted = true;
-            Auth::guard('web')->login($user);
+            Auth::guard('web')->login($user, remember: false);
+            $sessions->start($session->getId(), $user, $identity);
 
             if (! $user->forceFill(['last_login_at' => now()])->save()) {
                 throw new KeycloakAuthenticationException;
             }
 
-            $session->put('keycloak.id_token_hint', $logoutHint);
             $session->forget('keycloak.auth_error');
 
             return $this->redirectWithoutReferrer($this->intendedPath($session->pull('url.intended')));
         } catch (KeycloakAuthenticationException|KeycloakDiscoveryException|EncryptException|DecryptException|InvalidArgumentException|QueryException) {
             if ($loginStarted) {
-                Auth::guard('web')->logout();
-                $session->invalidate();
-                $session->regenerateToken();
+                $sessions->terminate($request);
             }
 
             return $this->failedLogin($request);
@@ -105,9 +102,8 @@ class KeycloakAuthController extends Controller
     public function portal(Request $request): View
     {
         $user = $request->user('web');
-        abort_unless($user->is_active, 403);
 
-        return view('portal', ['identity' => ['name' => $user->name, 'email' => $user->email]]);
+        return view('portal', ['identity' => ['name' => $user->name, 'email' => $user->email, 'can_logout' => true]]);
     }
 
     private function intendedPath(mixed $intended): string

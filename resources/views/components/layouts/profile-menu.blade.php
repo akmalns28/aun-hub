@@ -21,5 +21,14 @@
             <button type="button" class="dropdown-item" disabled>Profile</button>
             <button type="button" class="dropdown-item" disabled>Logout</button>
         @endif
+        @if ($identity['can_logout'] ?? false)
+            <div class="dropdown-divider"></div>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="dropdown-item">
+                    <i class="ti ti-logout me-2" aria-hidden="true"></i> Keluar
+                </button>
+            </form>
+        @endif
     </div>
 </div>

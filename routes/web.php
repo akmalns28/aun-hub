@@ -1,11 +1,11 @@
 <?php
 
 use App\Http\Controllers\Auth\KeycloakAuthController;
+use App\Http\Controllers\Auth\KeycloakLogoutController;
+use App\Http\Middleware\EnsureKeycloakSession;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-})->name('home');
+Route::get('/', [KeycloakLogoutController::class, 'home'])->name('home');
 
 Route::get('/login', [KeycloakAuthController::class, 'login'])
     ->middleware('throttle:10,1,keycloak-login')->name('login');
@@ -14,7 +14,9 @@ Route::get('/auth/keycloak/callback', [KeycloakAuthController::class, 'callback'
     ->middleware('throttle:20,1,keycloak-callback')->name('keycloak.callback');
 
 Route::get('/portal', [KeycloakAuthController::class, 'portal'])
-    ->middleware('auth:web')->name('portal');
+    ->middleware(EnsureKeycloakSession::class)->name('portal');
+
+Route::post('/logout', [KeycloakLogoutController::class, 'logout'])->name('logout');
 
 if (app()->environment('local')) {
     $previews = [

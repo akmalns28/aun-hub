@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -62,7 +63,7 @@ class KeycloakAuthenticationTest extends TestCase
                 'client_secret' => self::CLIENT_SECRET,
                 'redirect_uri' => self::CALLBACK,
                 'post_logout_redirect_uri' => 'https://hub.example.test/',
-                'scopes' => ['openid'],
+                'scopes' => ['openid', 'offline_access'],
                 'connect_timeout' => 5,
                 'timeout' => 10,
                 'verify_ssl' => true,
@@ -100,6 +101,7 @@ class KeycloakAuthenticationTest extends TestCase
             $this->assertSame(self::CLIENT_ID, $attempt['client_id']);
             $this->assertSame(self::CALLBACK, $attempt['redirect_uri']);
             $this->assertSame('openid profile email', $attempt['scope']);
+            $this->assertSame('28800', $attempt['max_age']);
             $this->assertSame('S256', $attempt['code_challenge_method']);
             $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $attempt['state']);
             $this->assertMatchesRegularExpression('/\A[A-Za-z0-9]{64}\z/', $attempt['nonce']);
@@ -154,12 +156,17 @@ class KeycloakAuthenticationTest extends TestCase
         $this->assertSame('Team <Example>', $user->name);
         $this->assertDatabaseCount('users', 2);
 
-        $logoutHint = session('keycloak.id_token_hint');
-        $this->assertSame($idToken, Crypt::decryptString($logoutHint));
+        $record = DB::table('keycloak_sessions')->where('session_key', hash('sha256', $newSession))->first();
+        $this->assertSame($user->getKey(), $record->user_id);
+        $tokens = json_decode(Crypt::decryptString($record->payload), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($idToken, $tokens['id_token']);
+        $this->assertSame(self::REFRESH_TOKEN, $tokens['refresh_token']);
+        $this->assertSame($tokens['auth_time'] + 28_800, $record->expires_at);
+        $this->assertArrayNotHasKey('access_token', $tokens);
         $this->assertStringNotContainsString($idToken, serialize(session()->all()));
         $this->assertStringNotContainsString(self::ACCESS_TOKEN, serialize(session()->all()));
         $this->assertStringNotContainsString(self::REFRESH_TOKEN, serialize(session()->all()));
-        $this->assertStringNotContainsString($logoutHint, implode(';', $response->headers->all('set-cookie')));
+        $this->assertStringNotContainsString($record->payload, implode(';', $response->headers->all('set-cookie')));
 
         Http::assertSent(function (Request $request) use ($attempt): bool {
             if ($request->url() !== self::TOKEN) {
@@ -185,7 +192,7 @@ class KeycloakAuthenticationTest extends TestCase
             ->assertDontSee('My Division')
             ->assertDontSee('Administrasi')
             ->assertDontSee($idToken)
-            ->assertDontSee($logoutHint)
+            ->assertDontSee($record->payload)
             ->assertDontSee(self::CLIENT_SECRET)
             ->assertDontSee(self::ACCESS_TOKEN)
             ->assertDontSee(self::REFRESH_TOKEN);
@@ -267,6 +274,9 @@ class KeycloakAuthenticationTest extends TestCase
             'expired' => [['exp' => 1]],
             'missing expiration' => [['exp' => null]],
             'missing issue time' => [['iat' => null]],
+            'missing authentication time' => [['auth_time' => null]],
+            'expired authentication time' => [['auth_time' => 1]],
+            'authentication after issuance' => [['auth_time' => PHP_INT_MAX]],
             'future issue time with valid not-before' => [['iat' => PHP_INT_MAX - 1, 'exp' => PHP_INT_MAX, 'nbf' => 1]],
             'future not-before' => [['nbf' => PHP_INT_MAX]],
             'explicit null not-before' => [['nbf' => null]],
@@ -367,7 +377,9 @@ class KeycloakAuthenticationTest extends TestCase
     public function test_an_already_authenticated_user_who_has_been_disabled_cannot_access_the_portal(): void
     {
         $this->actingAs(User::factory()->create(['is_active' => false]), 'web')
-            ->get('/portal')->assertForbidden();
+            ->get('/portal')->assertRedirect('/')->assertSessionHas('keycloak.auth_error', 'Akun Anda tidak aktif. Hubungi administrator.');
+
+        $this->assertGuest('web');
     }
 
     /**
@@ -499,7 +511,7 @@ class KeycloakAuthenticationTest extends TestCase
     }
 
     /**
-     * @return array<string, string>
+     * @return array<string, int|string>
      */
     private function tokenResponse(string $idToken): array
     {
@@ -508,6 +520,8 @@ class KeycloakAuthenticationTest extends TestCase
             'access_token' => self::ACCESS_TOKEN,
             'refresh_token' => self::REFRESH_TOKEN,
             'token_type' => 'Bearer',
+            'expires_in' => 300,
+            'refresh_expires_in' => 1800,
         ];
     }
 
@@ -518,6 +532,7 @@ class KeycloakAuthenticationTest extends TestCase
             'aud' => self::CLIENT_ID,
             'azp' => self::CLIENT_ID,
             'iat' => time() - 1,
+            'auth_time' => time() - 5,
             'exp' => time() + 120,
             'nonce' => $nonce,
             'sub' => 'sso-subject',
